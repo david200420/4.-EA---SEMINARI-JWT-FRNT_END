@@ -1,8 +1,10 @@
 import { Injectable } from '@angular/core';
-import { HttpRequest, HttpHandler, HttpResponse, HttpEvent, HttpInterceptor } from '@angular/common/http';
+import { HttpRequest, HttpHandler, HttpResponse, HttpEvent, HttpInterceptor, HttpErrorResponse } from '@angular/common/http';
 import { Observable, throwError, catchError, switchMap } from 'rxjs';
 import { AuthService } from '../services/auth.service';
 import { Router } from '@angular/router';
+
+
 
 @Injectable()
 export class AuthInterceptor implements HttpInterceptor {
@@ -51,12 +53,39 @@ export class AuthInterceptor implements HttpInterceptor {
               console.log('Reintentando petición con nuevo token:', retryReq);
               return next.handle(retryReq);
             }),
-            catchError(err => {
-              console.log('No se pudo refrescar el token, redirigiendo al login.', err);
-              this.isRefreshing = false;
-              this.authService.logout();
-              return throwError(() => err);
-            })
+        catchError((error: HttpErrorResponse) => {
+        const message = error.error?.error;
+
+        if (error.status === 401) {
+          // Distinguir causas concretas
+          if (message === "Credenciales inválidas") {
+            alert("Usuario o contraseña incorrectos.");
+          } else if (message === "Token requerido") {
+            this.authService.logout();
+            this.router.navigate(['/login']);
+          } else if (message === "Token inválido o expirado") {
+            this.authService.refreshToken().subscribe({
+              next: (res: any) => {
+                console.log('Token refrescado en 401:', res);},
+              error: () => {
+                this.authService.logout();
+                this.router.navigate(['/login']);
+              }
+            });
+            this.authService.logout();
+            this.router.navigate(['/login']);
+          } else {
+            this.authService.logout();
+            this.router.navigate(['/login']);
+          }
+        }
+
+        if (error.status === 403) {
+          alert("No tienes permisos para realizar esta acción.");
+        }
+
+        return throwError(() => error);
+      })
           );
         }
 
